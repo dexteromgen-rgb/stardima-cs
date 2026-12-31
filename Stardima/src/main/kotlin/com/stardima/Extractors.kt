@@ -27,7 +27,7 @@ open class PackedM3u8Extractor(
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Unit {
-        return try {
+        try {
             val html = app.get(url, headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
                 "Referer" to refUrl
