@@ -172,7 +172,7 @@ class CinejoyProvider : MainAPI() {
     // البوابة
     // ------------------------------------------------------------------
 
-    private fun fetchLanes(): List<String> {
+    private suspend fun fetchLanes(): List<String> {
         return try {
             val res = app.get("$GATE_URL/servers", headers = mapOf("Accept" to "application/json", "User-Agent" to UA))
             val arr = JSONObject(res.text).optJSONArray("servers") ?: return DEFAULT_LANES
@@ -196,7 +196,7 @@ class CinejoyProvider : MainAPI() {
         return p.toString()
     }
 
-    private fun queryLane(lane: String, kind: String, tmdb: String, season: String?, episode: String?): JSONArray? {
+    private suspend fun queryLane(lane: String, kind: String, tmdb: String, season: String?, episode: String?): JSONArray? {
         val payload = buildPayload(lane, kind, tmdb, season, episode)
         val (body, responseKey, resAad) = sealRequest(payload.toByteArray(Charsets.UTF_8))
         val res = app.post(
@@ -221,7 +221,7 @@ class CinejoyProvider : MainAPI() {
     // TMDB
     // ------------------------------------------------------------------
 
-    private fun tmdbGet(path: String, vararg params: Pair<String, String>): JSONObject? {
+    private suspend fun tmdbGet(path: String, vararg params: Pair<String, String>): JSONObject? {
         return try {
             val url = StringBuilder("https://api.themoviedb.org/3").append(path)
                 .append(if (path.contains('?')) '&' else '?')
@@ -246,9 +246,9 @@ class CinejoyProvider : MainAPI() {
             if (title.isBlank()) continue
             val poster = r.optString("poster_path").takeIf { it.isNotBlank() }?.let { "$TMDB_IMG$it" }
             if (media == "movie") {
-                out.add(MovieSearchResponse(title, "movie:$id", this::class, TvType.Movie, poster))
+                out.add(newMovieSearchResponse(title, "movie:$id", TvType.Movie) { this.posterUrl = poster })
             } else {
-                out.add(TvSeriesSearchResponse(title, "tv:$id", this::class, TvType.TvSeries, poster, null))
+                out.add(newTvSeriesSearchResponse(title, "tv:$id", TvType.TvSeries) { this.posterUrl = poster })
             }
         }
         return out
@@ -265,8 +265,8 @@ class CinejoyProvider : MainAPI() {
             val t = r.optString(if (tvType == TvType.Movie) "title" else "name").ifBlank { continue }
             val poster = r.optString("poster_path").takeIf { it.isNotBlank() }?.let { "$TMDB_IMG$it" }
             list.add(
-                if (tvType == TvType.Movie) MovieSearchResponse(t, "movie:$id", this::class, TvType.Movie, poster)
-                else TvSeriesSearchResponse(t, "tv:$id", this::class, TvType.TvSeries, poster, null)
+                if (tvType == TvType.Movie) newMovieSearchResponse(t, "movie:$id", TvType.Movie) { this.posterUrl = poster }
+                else newTvSeriesSearchResponse(t, "tv:$id", TvType.TvSeries) { this.posterUrl = poster }
             )
         }
         return if (list.isEmpty()) null else HomePageList(title, list)
@@ -278,7 +278,7 @@ class CinejoyProvider : MainAPI() {
         tmdbRow("مسلسلات رائجة", "/trending/tv/day?language=en-US", TvType.TvSeries)?.let { rows.add(it) }
         tmdbRow("أفلام الأعلى تقييماً", "/movie/top_rated?language=en-US&page=1", TvType.Movie)?.let { rows.add(it) }
         tmdbRow("مسلسلات الأعلى تقييماً", "/tv/top_rated?language=en-US&page=1", TvType.TvSeries)?.let { rows.add(it) }
-        return HomePageResponse(rows)
+        return newHomePageResponse(rows, hasNext = false)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
@@ -367,7 +367,7 @@ class CinejoyProvider : MainAPI() {
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
-    ): Unit {
+    ): Boolean {
         val isMovie = data.startsWith("movie:")
         val id: String
         var season: String? = null
@@ -411,6 +411,7 @@ class CinejoyProvider : MainAPI() {
                 // خادم فاشل — ننتقل للثاني
             }
         }
+        return true
     }
 }
 
