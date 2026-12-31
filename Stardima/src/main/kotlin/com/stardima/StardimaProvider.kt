@@ -140,7 +140,7 @@ class StardimaProvider : MainAPI() {
                 this.posterUrl = poster
                 this.plot = plot
                 this.year = year
-                this.score = rating?.let { Score.from(it.toFloat()) }
+                this.score = rating?.let { Score.from(it.toFloat(), 10) }
             }
         }
 
@@ -178,7 +178,7 @@ class StardimaProvider : MainAPI() {
             this.posterUrl = poster
             this.plot = plot
             this.year = year
-            this.score = rating?.let { Score.from(it.toFloat()) }
+            this.score = rating?.let { Score.from(it.toFloat(), 10) }
         }
     }
 
