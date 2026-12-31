@@ -1,4 +1,4 @@
-version = 4
+version = 5
 
 cloudstream {
     description = "ستارديما - كرتون وأنمي مدبلج ومترجم عبر الـAPI الرسمي"
