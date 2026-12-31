@@ -2,6 +2,7 @@ package com.faselhd
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.utils.M3u8Helper
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.network.CloudflareKiller
@@ -166,8 +167,7 @@ class FaselHDProvider : MainAPI() {
                             dl,
                         ) {
                             this.referer = this@FaselHDProvider.mainUrl
-                            this.source = this@FaselHDProvider.name
-                        }.let(callback)
+                        }.let { callback(it) }
                     }
                 } catch (e: Exception) { /* ignore */ }
             } else {
