@@ -240,6 +240,7 @@ class CinejoyProvider : MainAPI() {
         for (i in 0 until arr.length()) {
             val r = arr.getJSONObject(i)
             val media = r.optString("media_type", if (r.has("title")) "movie" else "tv")
+            if (media == "person") continue
             val id = r.optInt("id")
             if (id <= 0) continue
             val title = r.optString(if (media == "movie") "title" else "name")
@@ -293,11 +294,19 @@ class CinejoyProvider : MainAPI() {
     private data class CjEp(val id: Int, val season: Int, val episode: Int, val title: String?, val poster: String?)
 
     override suspend fun load(data: String): LoadResponse {
-        val (kind, idStr) = if (data.startsWith("movie:")) "movie" to data.removePrefix("movie:")
-        else if (data.startsWith("tv:")) "tv" to data.removePrefix("tv:")
-        else throw ErrorLoadingException("بيانات غير معروفة")
+        // تحليل مرن: يقبل movie:ID أو tv:ID أو رابط كامل أو رقم فقط
+        val id = Regex("(\\d+)").find(data)?.groupValues?.get(1)
+            ?: throw ErrorLoadingException("بيانات غير معروفة: $data")
+        var kind = when {
+            data.contains("movie") -> "movie"
+            data.contains("tv") || data.contains("series") || data.contains("show") -> "tv"
+            else -> null
+        }
+        if (kind == null) {
+            // نجرب النوعين على TMDB
+            kind = if (tmdbGet("/movie/$id?language=en-US") != null) "movie" else "tv"
+        }
 
-        val id = idStr.toIntOrNull() ?: throw ErrorLoadingException("معرف خاطئ")
         val o = tmdbGet("/$kind/$id?language=en-US&append_to_response=external_ids") ?: throw ErrorLoadingException("فشل جلب التفاصيل")
 
         val title = o.optString(if (kind == "movie") "title" else "name").ifBlank { "بدون عنوان" }
@@ -368,17 +377,14 @@ class CinejoyProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val isMovie = data.startsWith("movie:")
-        val id: String
+        val isMovie = data.contains("movie")
+        val sre = Regex("S(\\d+)E(\\d+)").find(data)
+        val id = Regex("(\\d+)").find(data)?.groupValues?.get(1) ?: return true
         var season: String? = null
         var episode: String? = null
-        if (isMovie) {
-            id = data.removePrefix("movie:")
-        } else {
-            val m = Regex("^(\\d+)/S(\\d+)E(\\d+)$").find(data.removePrefix("tv:")) ?: return true
-            id = m.groupValues[1]
-            season = m.groupValues[2]
-            episode = m.groupValues[3]
+        if (sre != null) {
+            season = sre.groupValues[1]
+            episode = sre.groupValues[2]
         }
         val kind = if (isMovie) "movie" else "series"
         val lanes = fetchLanes()
