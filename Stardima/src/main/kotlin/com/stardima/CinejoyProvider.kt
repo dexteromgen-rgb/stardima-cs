@@ -254,7 +254,7 @@ class CinejoyProvider : MainAPI() {
         return out
     }
 
-    private fun tmdbRow(title: String, path: String, tvType: TvType): HomePageList? {
+    private suspend fun tmdbRow(title: String, path: String, tvType: TvType): HomePageList? {
         val o = tmdbGet(path) ?: return null
         val arr = o.optJSONArray("results") ?: return null
         val list = ArrayList<SearchResponse>()
@@ -375,7 +375,7 @@ class CinejoyProvider : MainAPI() {
         if (isMovie) {
             id = data.removePrefix("movie:")
         } else {
-            val m = Regex("^(\\d+)/S(\\d+)E(\\d+)$").find(data.removePrefix("tv:")) ?: return
+            val m = Regex("^(\\d+)/S(\\d+)E(\\d+)$").find(data.removePrefix("tv:")) ?: return true
             id = m.groupValues[1]
             season = m.groupValues[2]
             episode = m.groupValues[3]
