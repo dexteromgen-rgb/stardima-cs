@@ -1,0 +1,69 @@
+[
+    {
+        "url": "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/builds/Cinejoy.cs3",
+        "status": 1,
+        "version": 2,
+        "name": "Cinejoy",
+        "internalName": "Cinejoy",
+        "authors": [
+            "dexteromgen-rgb"
+        ],
+        "description": "Cinejoy - أفلام ومسلسلات بجودة حتى 4K مع ترجمات عبر البوابة المشفرة",
+        "fileSize": 27746,
+        "repositoryUrl": "https://github.com/dexteromgen-rgb/stardima-cs",
+        "language": "en",
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "iconUrl": "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/refs/heads/master/icon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-80fc4afb27f178b7560dc29aa86fdb5b5886115540ecacd3cd5bd3c54113f4f7"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/builds/FaselHD.cs3",
+        "status": 1,
+        "version": 12,
+        "name": "FaselHD",
+        "internalName": "FaselHD",
+        "authors": [
+            "dexteromgen-rgb"
+        ],
+        "description": "FaselHD - أفلام ومسلسلات وأنمي مترجم (faselhd.cc)",
+        "fileSize": 78128,
+        "repositoryUrl": "https://github.com/dexteromgen-rgb/stardima-cs",
+        "language": "ar",
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "AsianDrama"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=faselhd.cc&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-c01b80c24db4577871dbbee531b2c44c97cd645343468b12087ac3fecfcb9489"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/builds/Stardima.cs3",
+        "status": 1,
+        "version": 7,
+        "name": "Stardima",
+        "internalName": "Stardima",
+        "authors": [
+            "dexteromgen-rgb"
+        ],
+        "description": "ستارديما - كرتون وأنمي مدبلج ومترجم عبر الـAPI الرسمي",
+        "fileSize": 29638,
+        "repositoryUrl": "https://github.com/dexteromgen-rgb/stardima-cs",
+        "language": "ar",
+        "tvTypes": [
+            "TvSeries",
+            "Movie",
+            "Anime",
+            "Cartoon"
+        ],
+        "iconUrl": "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/refs/heads/master/icon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-409c7864849decc4987a5e21c1ef4c832ca0eddbf12812db3fb08c4842aaf7af"
+    }
+]
