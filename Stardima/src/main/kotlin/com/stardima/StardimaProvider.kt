@@ -185,6 +185,24 @@ class StardimaProvider : MainAPI() {
     // ------------------------------------------------------------------
     // الروابط
     // ------------------------------------------------------------------
+    /** يوزع الرابط: مباشر → للمشغل، وإلا للاستخراج */
+    private suspend fun handleLink(
+        link: String,
+        label: String,
+        referer: String?,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ) {
+        if (Regex("\\.(mp4|mkv|webm|m3u8)(\\?|$)").containsMatchIn(link)) {
+            callback.invoke(newExtractorLink(label, label, link) {
+                this.type = if (link.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                this.referer = referer ?: "$mainUrl/"
+            })
+        } else {
+            loadExtractor(link, referer ?: "$mainUrl/", subtitleCallback, callback)
+        }
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -209,7 +227,7 @@ class StardimaProvider : MainAPI() {
                 if (link.contains("hyperwatching.com")) {
                     resolveHyperwatching(link, label, subtitleCallback, callback)?.let { found = found || it }
                 } else {
-                    loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
+                    handleLink(link, label, null, subtitleCallback, callback)
                     found = true
                 }
             }
@@ -226,7 +244,7 @@ class StardimaProvider : MainAPI() {
             if (watch.contains("hyperwatching.com")) {
                 resolveHyperwatching(watch, "Hyperwatching", subtitleCallback, callback)?.let { found = found || it }
             } else {
-                loadExtractor(watch, "$mainUrl/", subtitleCallback, callback)
+                handleLink(watch, "Main", null, subtitleCallback, callback)
                 found = true
             }
         }
@@ -241,7 +259,7 @@ class StardimaProvider : MainAPI() {
             if (link.contains("hyperwatching.com")) {
                 resolveHyperwatching(link, label, subtitleCallback, callback)?.let { found = found || it }
             } else {
-                loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
+                handleLink(link, label, null, subtitleCallback, callback)
                 found = true
             }
         }
