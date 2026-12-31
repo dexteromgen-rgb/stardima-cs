@@ -14,5 +14,5 @@ cloudstream {
         "Cartoon"
     )
 
-    iconUrl = "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/refs/heads/main/icon.png"
+    iconUrl = "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/refs/heads/master/icon.png"
 }
