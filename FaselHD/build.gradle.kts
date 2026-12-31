@@ -1,0 +1,18 @@
+version = 1
+
+cloudstream {
+    description = "FaselHD - أفلام ومسلسلات وأنمي مترجم"
+    authors = listOf("dexteromgen-rgb")
+    language = "ar"
+
+    status = 1
+
+    tvTypes = listOf(
+        "TvSeries",
+        "Movie",
+        "Anime",
+        "AsianDrama"
+    )
+
+    iconUrl = "https://www.google.com/s2/favicons?domain=faselhd.cc&sz=%size%"
+}
