@@ -26,7 +26,7 @@ open class PackedM3u8Extractor(
         referer: String?,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
-    ): Boolean? {
+    ): Unit {
         return try {
             val html = app.get(url, headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
@@ -39,7 +39,7 @@ open class PackedM3u8Extractor(
             // أول رابط m3u8 بالصفحة
             val m = Regex("(https?://[^\"'\\s]+\\.m3u8[^\"'\\s]*)").find(unpacked)
                 ?: Regex("(https?://[^\"'\\s]+\\.mp4[^\"'\\s]*)").find(unpacked)
-                ?: return null
+                ?: return
 
             val u = m.groupValues[1]
             callback.invoke(newExtractorLink(srcName, srcName, u) {
