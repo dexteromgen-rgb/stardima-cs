@@ -70,3 +70,42 @@ class HgcloudExtractor : PackedM3u8Extractor(
     "https://hgcloud.to",
     "https://hgcloud.to/"
 )
+
+/** Mixdrop: صفحة /e/{id} فيها MDCore.wurl مشفرة بeval packed */
+class MixdropExtractor : ExtractorApi() {
+    override val name = "Mixdrop"
+    override val mainUrl = "https://mixdrop.ag"
+    override val requiresReferer = true
+
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Unit {
+        try {
+            // حوّل صفحة الملف لصفحة المشغل
+            val pageUrl = if (url.contains("/f/")) url.replace("/f/", "/e/") else url
+            val html = app.get(pageUrl, headers = mapOf(
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
+                "Referer" to "$mainUrl/"
+            )).text
+
+            val unpacked = getAndUnpack(html)
+
+            val m = Regex("MDCore\\.wurl\\s*=\\s*\"([^\"]+)\"").find(unpacked)
+                ?: Regex("MDCore\\.wurl\\s*=\\s*'([^']+)'").find(unpacked)
+                ?: return
+
+            var wurl = m.groupValues[1].trim()
+            if (wurl.startsWith("//")) wurl = "https:$wurl"
+            if (wurl.startsWith("/")) wurl = "https://mixdrop.ag$wurl"
+            if (!wurl.startsWith("http")) return
+
+            callback.invoke(newExtractorLink(name, name, wurl) {
+                this.type = if (wurl.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                this.referer = "$mainUrl/"
+            })
+        } catch (_: Exception) { }
+    }
+}

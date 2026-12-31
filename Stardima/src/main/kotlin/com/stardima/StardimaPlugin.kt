@@ -11,5 +11,6 @@ class StardimaPlugin : Plugin() {
         registerExtractorAPI(UqloadExtractor())
         registerExtractorAPI(StreamhgExtractor())
         registerExtractorAPI(HgcloudExtractor())
+        registerExtractorAPI(MixdropExtractor())
     }
 }
