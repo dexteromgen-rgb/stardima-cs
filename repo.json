@@ -1,0 +1,7 @@
+{
+  "name": "Stardima CS",
+  "description": "ستارديما — كرتون وأنمي مدبلج ومترجم",
+  "iconUrl": "https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/refs/heads/main/icon.png",
+  "manifestVersion": 1,
+  "pluginLists": ["https://raw.githubusercontent.com/dexteromgen-rgb/stardima-cs/refs/heads/builds/plugins.json"]
+}
