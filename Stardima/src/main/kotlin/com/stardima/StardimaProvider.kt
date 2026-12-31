@@ -21,7 +21,6 @@ class StardimaProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, TvType.Anime, TvType.Cartoon)
 
     companion object {
-        // روابط الـAPI — إذا تغير السيرفر يجي الجديد من /api/app/info
         const val API_BASE = "https://f5f-efgeg59852-zfz2d-mmltizwwcvb5567r2r63e-zd46.stardima.app"
         const val USER_AGENT = "jcartoonApp/1.0.9 (Android)"
         const val API_KEY = "vGIu8q9aap55zyANSD3jvmbttClhuRmykbQjzsIQxoWloFmp29W2qqdTSrwR"
@@ -64,10 +63,6 @@ class StardimaProvider : MainAPI() {
         val res = app.get(apiUrl(path, params), headers = signedHeaders())
         return gson.fromJson(res.text, Map::class.java) as Map<String, Any?>
     }
-
-    // ------------------------------------------------------------------
-    // الصفحة الرئيسية
-    // ------------------------------------------------------------------
     override val mainPage = mainPageOf(
         "$API_BASE/api/series" to "مسلسلات وكرتون",
         "$API_BASE/api/movies" to "أفلام",
@@ -114,18 +109,10 @@ class StardimaProvider : MainAPI() {
 
         return newHomePageResponse(request.name, items)
     }
-
-    // ------------------------------------------------------------------
-    // البحث
-    // ------------------------------------------------------------------
     override suspend fun search(query: String): List<SearchResponse> {
         val root = getJson("/api/search", mapOf("q" to query, "page" to "1"))
         return videosFrom(root)
     }
-
-    // ------------------------------------------------------------------
-    // تفاصيل العمل
-    // ------------------------------------------------------------------
     @Suppress("UNCHECKED_CAST")
     private fun asMapList(any: Any?): List<Map<String, Any?>> {
         return (any as? List<Map<String, Any?>>) ?: emptyList()
@@ -190,17 +177,12 @@ class StardimaProvider : MainAPI() {
             this.showSeasonLists = true
         }
     }
-
-    // ------------------------------------------------------------------
-    // الروابط
-    // ------------------------------------------------------------------
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        // data = episode id أو movie id
         val serversRoot = getJson("/api/episodes/${data}/servers")
         val serversData = (serversData(serversRoot) ?: serversRoot)
         val servers = asMapList(serversData["servers"])
@@ -210,19 +192,13 @@ class StardimaProvider : MainAPI() {
             val label = s["label"] as? String ?: "Server"
             val link = s["url"] as? String ?: continue
             if (link.isBlank()) continue
-
-            // hyperwatching (السيرفر الرئيسي) — رابط مباشر أو صفحة watch
             if (link.contains("hyperwatching.com")) {
                 resolveHyperwatching(link, label, callback)?.let { found = true }
                 continue
             }
-
-            // سيرفرات خارجية — CloudStream يستخرجها تلقائياً
             found = true
             loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
         }
-
-        // رابط المشاهدة المباشر watch_url
         val watch = serversData["watch_url"] as? String
         if (watch != null && watch.contains("hyperwatching.com/watch/")) {
             resolveHyperwatching(watch, "Main", callback)?.let { found = found || it }
@@ -245,14 +221,10 @@ class StardimaProvider : MainAPI() {
             val origin = Regex("https?://[^/]+").find(watchUrl)?.value
                 ?: "https://v2.hyperwatching.com"
             val hashId = watchUrl.substringAfterLast("/watch/").trim()
-
-            // نفحص صفحة المشاهدة لاستخراج معرفات السيرفرات
             val page = app.get(watchUrl, headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
                 "Referer" to "https://v2.hyperwatching.com/"
             )).text
-
-            // روابط m3u8/mp4 مباشرة داخل الصفحة
             Regex("(https?://[^\"'\\s]+\\.(?:m3u8|mp4)[^\"'\\s]*)").findAll(page)
                 .forEach { m ->
                     val u = m.groupValues[1]
@@ -267,8 +239,6 @@ class StardimaProvider : MainAPI() {
                         }
                     )
                 }
-
-            // بديل: نمرر صفحة embed للـloadExtractor
             val embedPage = "$origin/embed/$hashId"
             loadExtractor(embedPage, "$origin/", { }, callback)
 
