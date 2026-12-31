@@ -116,9 +116,9 @@ class FaselHDProvider : MainAPI() {
                 )
             }
             doc.select("div[id=\"seasonList\"] div[class=\"col-xl-2 col-lg-3 col-md-6\"] div.seasonDiv")
-                .not(".active").apmap { s ->
+                .not(".active").amap { s ->
                     val id = s.attr("onclick").replace(".*\\/\\?p=|'".toRegex(), "")
-                    if (id.isBlank()) return@apmap
+                    if (id.isBlank()) return@amap
                     val sdoc = getDoc("$mainUrl/?p=$id")
                     val snum = sdoc.select("div.seasonDiv.active div.title").text().getIntFromText() ?: seasonNum
                     sdoc.select("div.epAll a").map {
@@ -153,22 +153,21 @@ class FaselHDProvider : MainAPI() {
         listOf(
             doc.select(".downloadLinks a").attr("href") to "download",
             doc.select("iframe[name=\"player_iframe\"]").attr("src") to "iframe"
-        ).apmap { (url, method) ->
-            if (url.isBlank()) return@apmap
+        ).amap { (url, method) ->
+            if (url.isBlank()) return@amap
             if (method == "download") {
                 try {
                     val player = app.post(url, interceptor = cfKiller, referer = mainUrl, timeout = 120).document
                     val dl = player.select("div.dl-link a").attr("href")
                     if (dl.isNotBlank()) {
-                        callback.invoke(
-                            ExtractorLink(
-                                this.name,
-                                this.name + " تحميل",
-                                dl,
-                                this.mainUrl,
-                                Qualities.Unknown.value
-                            )
-                        )
+                        newExtractorLink(
+                            this.name,
+                            this.name + " تحميل",
+                            dl,
+                        ) {
+                            this.referer = this@FaselHDProvider.mainUrl
+                            this.source = this@FaselHDProvider.name
+                        }.let(callback)
                     }
                 } catch (e: Exception) { /* ignore */ }
             } else {
