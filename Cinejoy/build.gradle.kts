@@ -1,4 +1,4 @@
-version = 1
+version = 2
 
 cloudstream {
     description = "Cinejoy - أفلام ومسلسلات بجودة حتى 4K مع ترجمات عبر البوابة المشفرة"
