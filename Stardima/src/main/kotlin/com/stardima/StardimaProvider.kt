@@ -62,10 +62,6 @@ class StardimaProvider : MainAPI() {
 
     private fun obj(o: Any?): JSONObject? = (o as? JSONObject)
     private fun arr(o: Any?): JSONArray? = (o as? JSONArray)
-
-    // ------------------------------------------------------------------
-    // الصفحة الرئيسية
-    // ------------------------------------------------------------------
     override val mainPage = mainPageOf(
         "$API_BASE/api/series" to "مسلسلات وكرتون",
         "$API_BASE/api/movies" to "أفلام",
@@ -109,18 +105,10 @@ class StardimaProvider : MainAPI() {
         val items = videosFrom(root)
         return newHomePageResponse(request.name, items)
     }
-
-    // ------------------------------------------------------------------
-    // البحث
-    // ------------------------------------------------------------------
     override suspend fun search(query: String): List<SearchResponse> {
         val root = getJson("/api/search", mapOf("q" to query, "page" to "1"))
         return videosFrom(root)
     }
-
-    // ------------------------------------------------------------------
-    // تفاصيل العمل
-    // ------------------------------------------------------------------
     override suspend fun load(url: String): LoadResponse {
         val videoId = url.substringAfterLast("/api/video/").substringBefore("/").trim()
         val root = getJson("/api/video/$videoId")
@@ -181,10 +169,6 @@ class StardimaProvider : MainAPI() {
             this.score = rating?.let { Score.from(it.toFloat(), 10) }
         }
     }
-
-    // ------------------------------------------------------------------
-    // الروابط
-    // ------------------------------------------------------------------
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -195,8 +179,6 @@ class StardimaProvider : MainAPI() {
         val servers = serversRoot.optJSONArray("servers") ?: JSONArray()
 
         var found = false
-
-        // رابط المشاهدة الرئيسي
         val watch = serversRoot.optString("watch_url", "")
         if (watch.isNotBlank()) {
             if (watch.contains("hyperwatching.com")) {
@@ -206,8 +188,6 @@ class StardimaProvider : MainAPI() {
                 found = true
             }
         }
-
-        // سيرفرات إضافية
         for (i in 0 until servers.length()) {
             val s = servers.optJSONObject(i) ?: continue
             val label = s.optString("label", "Server")
