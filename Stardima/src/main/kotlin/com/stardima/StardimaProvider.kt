@@ -136,7 +136,7 @@ class StardimaProvider : MainAPI() {
                 video.optString("type", "").equals("series", ignoreCase = true)
 
         if (!isSeries) {
-            return newMovieLoadResponse(title, url, TvType.Movie, videoId) {
+            return newMovieLoadResponse(title, url, TvType.Movie, "movie:$videoId") {
                 this.posterUrl = poster
                 this.plot = plot
                 this.year = year
@@ -191,16 +191,40 @@ class StardimaProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
+        var found = false
+
+        if (data.startsWith("movie:")) {
+            // الأفلام: السيرفرات تجي مع تفاصيل الفيلم نفسه
+            val videoId = data.removePrefix("movie:")
+            val root = getJson("/api/video/$videoId")
+            val d = root.optJSONObject("data") ?: root
+            val servers = d.optJSONArray("servers")
+                ?: d.optJSONObject("video")?.optJSONArray("servers")
+                ?: JSONArray()
+            for (i in 0 until servers.length()) {
+                val s = servers.optJSONObject(i) ?: continue
+                val label = s.optString("label", "Server")
+                val link = s.optString("url", "").trim()
+                if (link.isEmpty() || s.optString("status", "") == "processing") continue
+                if (link.contains("hyperwatching.com")) {
+                    resolveHyperwatching(link, label, subtitleCallback, callback)?.let { found = found || it }
+                } else {
+                    loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
+                    found = true
+                }
+            }
+            return found
+        }
+
+        // الحلقات: /api/episodes/{id}/servers
         val serversRoot = getJson("/api/episodes/$data/servers")
         val servers = serversRoot.optJSONArray("servers") ?: JSONArray()
-
-        var found = false
 
         // رابط المشاهدة الرئيسي
         val watch = serversRoot.optString("watch_url", "")
         if (watch.isNotBlank()) {
             if (watch.contains("hyperwatching.com")) {
-                resolveHyperwatching(watch, "Hyperwatching", callback)?.let { found = found || it }
+                resolveHyperwatching(watch, "Hyperwatching", subtitleCallback, callback)?.let { found = found || it }
             } else {
                 loadExtractor(watch, "$mainUrl/", subtitleCallback, callback)
                 found = true
@@ -215,7 +239,7 @@ class StardimaProvider : MainAPI() {
             if (link.isEmpty()) continue
 
             if (link.contains("hyperwatching.com")) {
-                resolveHyperwatching(link, label, callback)?.let { found = found || it }
+                resolveHyperwatching(link, label, subtitleCallback, callback)?.let { found = found || it }
             } else {
                 loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
                 found = true
@@ -225,36 +249,71 @@ class StardimaProvider : MainAPI() {
         return found
     }
 
-    /** hyperwatching: نحاول نستخرج الروابط المباشرة من صفحة المشاهدة */
+    /**
+     * hyperwatching: صفحة watch تحتوي data-page (Inertia JSON) فيها servers[] بمعرفات.
+     * ثم /embed/{hashid}/server/{linkId}/url يعطي watch_url (embed خارجي أو ملف مباشر).
+     */
     private suspend fun resolveHyperwatching(
         watchUrl: String,
         label: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         return try {
             val origin = Regex("https?://[^/]+").find(watchUrl)?.value
                 ?: "https://v2.hyperwatching.com"
+            val hashId = watchUrl.substringAfterLast("/watch/").substringBefore("?").trim()
 
             val page = app.get(watchUrl, headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
                 "Referer" to "$origin/"
             )).text
 
-            Regex("(https?://[^\"'\\s]+\\.(?:m3u8|mp4)[^\"'\\s]*)").findAll(page)
+            // استخرج data-page وفك ترميز HTML
+            val decoded = org.jsoup.parser.Parser.unescapeEntities(page, false)
+
+            // ملفات مباشرة إن وجدت
+            Regex("https?://[^\"'\\\\\\s]+\\.(?:m3u8|mp4)[^\"'\\\\\\s]*").findAll(decoded)
                 .forEach { m ->
                     val u = m.groupValues[1]
-                    callback.invoke(
-                        newExtractorLink(
-                            source = "Hyperwatching",
-                            name = label,
-                            url = u
-                        ) {
-                            this.type = if (u.endsWith(".m3u8"))
-                                ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-                            this.referer = "$origin/"
-                        }
-                    )
+                    callback.invoke(newExtractorLink("Hyperwatching", label, u) {
+                        this.type = if (u.endsWith(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                        this.referer = "$origin/"
+                    })
                 }
+
+            // معرفات السيرفرات: "servers":[{"id":2057656,...}] مع hashid
+            val ids = Regex("\"servers\":\\[.*?\\]").find(decoded)?.let {
+                Regex("\"id\":(\\d+)").findAll(it.value).mapNotNull { g ->
+                    g.groupValues[1].toIntOrNull()?.takeIf { n -> n > 0 }
+                }.toList()
+            } ?: emptyList()
+
+            for (lid in ids) {
+                try {
+                    val urlJson = app.get(
+                        "$origin/embed/$hashId/server/$lid/url",
+                        headers = mapOf(
+                            "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
+                            "Referer" to "$origin/",
+                            "Accept" to "application/json"
+                        )
+                    ).text
+                    val jo = JSONObject(urlJson)
+                    val watch = jo.optString("watch_url", "").trim()
+                    if (watch.isBlank()) continue
+
+                    if (Regex("\\.(m3u8|mp4|mkv|webm)(\\?|$)").containsMatchIn(watch)) {
+                        callback.invoke(newExtractorLink("Hyperwatching", label, watch) {
+                            this.type = if (watch.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                            this.referer = "$origin/"
+                        })
+                    } else {
+                        // صفحة embed خارجية (uqload/mixdrop/vibuxer...) — CloudStream يفكها
+                        loadExtractor(watch, "$origin/", subtitleCallback, callback)
+                    }
+                } catch (_: Exception) { }
+            }
             true
         } catch (e: Exception) {
             false
