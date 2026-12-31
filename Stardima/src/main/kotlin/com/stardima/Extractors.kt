@@ -32,11 +32,7 @@ open class PackedM3u8Extractor(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
                 "Referer" to refUrl
             )).text
-
-            // فك التشفير eval(p,a,c,k,e,d)
             val unpacked = getAndUnpack(html)
-
-            // أول رابط m3u8 بالصفحة
             val m = Regex("(https?://[^\"'\\s]+\\.m3u8[^\"'\\s]*)").find(unpacked)
                 ?: Regex("(https?://[^\"'\\s]+\\.mp4[^\"'\\s]*)").find(unpacked)
                 ?: return
@@ -84,7 +80,6 @@ class MixdropExtractor : ExtractorApi() {
         callback: (ExtractorLink) -> Unit
     ): Unit {
         try {
-            // حوّل صفحة الملف لصفحة المشغل
             val pageUrl = if (url.contains("/f/")) url.replace("/f/", "/e/") else url
             val html = app.get(pageUrl, headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
