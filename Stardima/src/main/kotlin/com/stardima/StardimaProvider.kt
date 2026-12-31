@@ -62,10 +62,6 @@ class StardimaProvider : MainAPI() {
 
     private fun obj(o: Any?): JSONObject? = (o as? JSONObject)
     private fun arr(o: Any?): JSONArray? = (o as? JSONArray)
-
-    // ------------------------------------------------------------------
-    // الصفحة الرئيسية
-    // ------------------------------------------------------------------
     override val mainPage = mainPageOf(
         "$API_BASE/api/series" to "مسلسلات وكرتون",
         "$API_BASE/api/movies" to "أفلام",
@@ -109,18 +105,10 @@ class StardimaProvider : MainAPI() {
         val items = videosFrom(root)
         return newHomePageResponse(request.name, items)
     }
-
-    // ------------------------------------------------------------------
-    // البحث
-    // ------------------------------------------------------------------
     override suspend fun search(query: String): List<SearchResponse> {
         val root = getJson("/api/search", mapOf("q" to query, "page" to "1"))
         return videosFrom(root)
     }
-
-    // ------------------------------------------------------------------
-    // تفاصيل العمل
-    // ------------------------------------------------------------------
     override suspend fun load(url: String): LoadResponse {
         val videoId = url.substringAfterLast("/api/video/").substringBefore("/").trim()
         val root = getJson("/api/video/$videoId")
@@ -181,10 +169,6 @@ class StardimaProvider : MainAPI() {
             this.score = rating?.let { Score.from(it.toFloat(), 10) }
         }
     }
-
-    // ------------------------------------------------------------------
-    // الروابط
-    // ------------------------------------------------------------------
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -194,7 +178,6 @@ class StardimaProvider : MainAPI() {
         var found = false
 
         if (data.startsWith("movie:")) {
-            // الأفلام: السيرفرات تجي مع تفاصيل الفيلم نفسه
             val videoId = data.removePrefix("movie:")
             val root = getJson("/api/video/$videoId")
             val d = root.optJSONObject("data") ?: root
@@ -215,12 +198,8 @@ class StardimaProvider : MainAPI() {
             }
             return found
         }
-
-        // الحلقات: /api/episodes/{id}/servers
         val serversRoot = getJson("/api/episodes/$data/servers")
         val servers = serversRoot.optJSONArray("servers") ?: JSONArray()
-
-        // رابط المشاهدة الرئيسي
         val watch = serversRoot.optString("watch_url", "")
         if (watch.isNotBlank()) {
             if (watch.contains("hyperwatching.com")) {
@@ -230,8 +209,6 @@ class StardimaProvider : MainAPI() {
                 found = true
             }
         }
-
-        // سيرفرات إضافية
         for (i in 0 until servers.length()) {
             val s = servers.optJSONObject(i) ?: continue
             val label = s.optString("label", "Server")
@@ -268,11 +245,7 @@ class StardimaProvider : MainAPI() {
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
                 "Referer" to "$origin/"
             )).text
-
-            // استخرج data-page وفك ترميز HTML
             val decoded = org.jsoup.parser.Parser.unescapeEntities(page, false)
-
-            // ملفات مباشرة إن وجدت
             Regex("https?://[^\"'\\\\\\s]+\\.(?:m3u8|mp4)[^\"'\\\\\\s]*").findAll(decoded)
                 .forEach { m ->
                     val u = m.groupValues[1]
@@ -281,8 +254,6 @@ class StardimaProvider : MainAPI() {
                         this.referer = "$origin/"
                     })
                 }
-
-            // معرفات السيرفرات: "servers":[{"id":2057656,...}] مع hashid
             val ids = Regex("\"servers\":\\[.*?\\]").find(decoded)?.let {
                 Regex("\"id\":(\\d+)").findAll(it.value).mapNotNull { g ->
                     g.groupValues[1].toIntOrNull()?.takeIf { n -> n > 0 }
@@ -309,7 +280,6 @@ class StardimaProvider : MainAPI() {
                             this.referer = "$origin/"
                         })
                     } else {
-                        // صفحة embed خارجية (uqload/mixdrop/vibuxer...) — CloudStream يفكها
                         loadExtractor(watch, "$origin/", subtitleCallback, callback)
                     }
                 } catch (_: Exception) { }
