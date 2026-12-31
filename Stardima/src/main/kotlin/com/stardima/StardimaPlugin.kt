@@ -12,6 +12,5 @@ class StardimaPlugin : Plugin() {
         registerExtractorAPI(StreamhgExtractor())
         registerExtractorAPI(HgcloudExtractor())
         registerExtractorAPI(MixdropExtractor())
-        registerMainAPI(CinejoyProvider())
     }
 }

@@ -1,4 +1,4 @@
-package com.stardima
+package com.cinejoy
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
