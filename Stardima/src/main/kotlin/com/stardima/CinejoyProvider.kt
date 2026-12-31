@@ -32,12 +32,9 @@ class CinejoyProvider : MainAPI() {
     override var lang = "en"
 
     companion object {
-        // مفتاح TMDB العام المدمج بموقع cinejoy نفسه
         private const val TMDB_KEY = "8476a7ab80ad76f0936744df0430e67c"
         private const val TMDB_IMG = "https://image.tmdb.org/t/p/w500"
         private const val GATE_URL = "https://api2.wing.st"
-
-        // مفتاح البوابة الثابت P-256 (غير مضغوط، من WASM الموقع)
         private const val GATE_KEY_HEX =
             "045c88a0ae33c683a4872590b04b22f4774a4fe1c6ecf74785c74a919a71207ca94f9e6b5a7854c3aa3b44ee46bc444fea694b9f23bcd80f864ecbef48c1ef6e14"
 
@@ -48,20 +45,13 @@ class CinejoyProvider : MainAPI() {
         private const val RESPONSE_INFO = "lumen-gate-v2|s2c"
         private const val AAD_REQ_TYPE = 0x01
         private const val AAD_RES_TYPE = 0x02
-
-        // خوادم افتراضية إذا فشل /servers
         private val DEFAULT_LANES = listOf("Light", "Sirius", "Nebula", "Polaris")
 
         private val UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
     }
 
-    // ------------------------------------------------------------------
-    // التشفير
-    // ------------------------------------------------------------------
-
     private fun parseGateKey(): ECPublicKey {
         val raw = GATE_KEY_HEX.hexToBytes()
-        // 0x04 || X(32) || Y(32)
         val x = BigInteger(1, raw.copyOfRange(1, 33))
         val y = BigInteger(1, raw.copyOfRange(33, 65))
         val params = AlgorithmParameters.getInstance("EC")
@@ -118,7 +108,6 @@ class CinejoyProvider : MainAPI() {
         val pub = (kp.public as ECPublicKey).w.let { pt ->
             val enc = ByteArray(65)
             enc[0] = 0x04
-            // toByteArray قد يضيف بايت إشارة — نسحب آخر 32 بايت مهمة
             fun put32(src: ByteArray, offset: Int) {
                 val trimmed = if (src.size > 32) src.copyOfRange(src.size - 32, src.size) else {
                     val tmp = ByteArray(32)
@@ -168,10 +157,6 @@ class CinejoyProvider : MainAPI() {
         return out
     }
 
-    // ------------------------------------------------------------------
-    // البوابة
-    // ------------------------------------------------------------------
-
     private fun fetchLanes(): List<String> {
         return try {
             val res = app.get("$GATE_URL/servers", headers = mapOf("Accept" to "application/json", "User-Agent" to UA))
@@ -216,10 +201,6 @@ class CinejoyProvider : MainAPI() {
         if (env.optInt("status", 0) !in 200..299) return null
         return env.optJSONObject("data")?.optJSONArray("stream")
     }
-
-    // ------------------------------------------------------------------
-    // TMDB
-    // ------------------------------------------------------------------
 
     private fun tmdbGet(path: String, vararg params: Pair<String, String>): JSONObject? {
         return try {
@@ -285,10 +266,6 @@ class CinejoyProvider : MainAPI() {
         val o = tmdbGet("/search/multi?language=en-US&include_adult=false", "query" to query) ?: return emptyList()
         return tmdbToSearchResponse(o)
     }
-
-    // ------------------------------------------------------------------
-    // التفاصيل
-    // ------------------------------------------------------------------
 
     private data class CjEp(val id: Int, val season: Int, val episode: Int, val title: String?, val poster: String?)
 
@@ -358,10 +335,6 @@ class CinejoyProvider : MainAPI() {
         }
     }
 
-    // ------------------------------------------------------------------
-    // الروابط
-    // ------------------------------------------------------------------
-
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -395,7 +368,6 @@ class CinejoyProvider : MainAPI() {
                         this.type = ExtractorLinkType.M3U8
                         this.referer = mainUrl
                     })
-                    // الترجمات
                     val caps = s.optJSONArray("captions")
                     if (caps != null) {
                         for (j in 0 until caps.length()) {
@@ -408,7 +380,6 @@ class CinejoyProvider : MainAPI() {
                     }
                 }
             } catch (_: Exception) {
-                // خادم فاشل — ننتقل للثاني
             }
         }
     }
