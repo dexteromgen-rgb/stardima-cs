@@ -8,5 +8,8 @@ import android.content.Context
 class StardimaPlugin : Plugin() {
     override fun load(context: Context) {
         registerMainAPI(StardimaProvider())
+        registerExtractorAPI(UqloadExtractor())
+        registerExtractorAPI(StreamhgExtractor())
+        registerExtractorAPI(HgcloudExtractor())
     }
 }
