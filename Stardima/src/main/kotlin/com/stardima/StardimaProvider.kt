@@ -2,10 +2,8 @@ package com.stardima
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
-import com.google.gson.Gson
-import com.google.gson.annotations.SerializedName
-import com.lagradost.nicehttp.NiceResponse
+import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URLEncoder
 
 /**
@@ -21,14 +19,11 @@ class StardimaProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, TvType.Anime, TvType.Cartoon)
 
     companion object {
-        // روابط الـAPI — إذا تغير السيرفر يجي الجديد من /api/app/info
         const val API_BASE = "https://f5f-efgeg59852-zfz2d-mmltizwwcvb5567r2r63e-zd46.stardima.app"
         const val USER_AGENT = "jcartoonApp/1.0.9 (Android)"
         const val API_KEY = "vGIu8q9aap55zyANSD3jvmbttClhuRmykbQjzsIQxoWloFmp29W2qqdTSrwR"
         const val API_SECRET = "Anass_king_Secret_aghyol_Key"
         const val APP_VERSION = "1.0.9"
-
-        val gson = Gson()
 
         fun signedHeaders(): Map<String, String> {
             val ts = (System.currentTimeMillis() / 1000).toString()
@@ -60,10 +55,13 @@ class StardimaProvider : MainAPI() {
         }
     }
 
-    private fun getJson(path: String, params: Map<String, String> = emptyMap()): Map<String, Any?> {
+    private suspend fun getJson(path: String, params: Map<String, String> = emptyMap()): JSONObject {
         val res = app.get(apiUrl(path, params), headers = signedHeaders())
-        return gson.fromJson(res.text, Map::class.java) as Map<String, Any?>
+        return JSONObject(res.text)
     }
+
+    private fun obj(o: Any?): JSONObject? = (o as? JSONObject)
+    private fun arr(o: Any?): JSONArray? = (o as? JSONArray)
 
     // ------------------------------------------------------------------
     // الصفحة الرئيسية
@@ -71,31 +69,32 @@ class StardimaProvider : MainAPI() {
     override val mainPage = mainPageOf(
         "$API_BASE/api/series" to "مسلسلات وكرتون",
         "$API_BASE/api/movies" to "أفلام",
-        "$API_BASE/api/searchByOption" to "الأعلى تقييماً"
     )
 
-    private fun parseVideoMap(m: Map<String, Any?>): SearchResponse? {
-        val id = (m["id"] as? Double)?.toInt() ?: return null
-        val title = (m["title"] as? String)?.trim() ?: return null
-        val poster = m["poster_url"] as? String ?: m["poster"] as? String
+    private fun parseVideo(m: JSONObject): SearchResponse? {
+        val id = m.optInt("id", -1)
+        if (id == -1) return null
+        val title = m.optString("title", "").trim()
+        if (title.isEmpty()) return null
+        val poster = m.optString("poster_url", "").ifBlank { m.optString("poster", "") }
         val url = "$API_BASE/api/video/$id"
-        val isSeries = (m["type"] as? String)?.equals("series", true) == true ||
-                m["seasons"] != null
+        val isSeries = m.has("seasons") ||
+                m.optString("type", "").equals("series", ignoreCase = true)
         return if (isSeries)
             newTvSeriesSearchResponse(title, url, TvType.TvSeries) { this.posterUrl = poster }
         else
             newMovieSearchResponse(title, url, TvType.Movie) { this.posterUrl = poster }
     }
 
-    private fun videosFrom(root: Map<String, Any?>): List<SearchResponse> {
+    private fun videosFrom(root: JSONObject): List<SearchResponse> {
         val out = ArrayList<SearchResponse>()
-        val candidates = listOfNotNull(
-            root["videos"], root["data"], root["results"]
-        )
+        val candidates = listOf(root.optJSONArray("videos"), root.optJSONArray("data"),
+            root.optJSONArray("results"))
         for (c in candidates) {
-            @Suppress("UNCHECKED_CAST")
-            val list = (c as? List<Map<String, Any?>>) ?: continue
-            list.forEach { parseVideoMap(it)?.let { sr -> out.add(sr) } }
+            if (c == null) continue
+            for (i in 0 until c.length()) {
+                obj(c.opt(i))?.let { parseVideo(it)?.let { sr -> out.add(sr) } }
+            }
             if (out.isNotEmpty()) break
         }
         return out
@@ -105,13 +104,9 @@ class StardimaProvider : MainAPI() {
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
-        val params = if (request.name == "الأعلى تقييماً")
-            mapOf("page" to page.toString(), "option" to "rating", "order" to "desc")
-        else mapOf("page" to page.toString(), "per_page" to "24")
-
-        val root = getJson(request.data.removePrefix(API_BASE), params)
+        val path = request.data.removePrefix(API_BASE)
+        val root = getJson(path, mapOf("page" to page.toString(), "per_page" to "24"))
         val items = videosFrom(root)
-
         return newHomePageResponse(request.name, items)
     }
 
@@ -126,58 +121,55 @@ class StardimaProvider : MainAPI() {
     // ------------------------------------------------------------------
     // تفاصيل العمل
     // ------------------------------------------------------------------
-    @Suppress("UNCHECKED_CAST")
-    private fun asMapList(any: Any?): List<Map<String, Any?>> {
-        return (any as? List<Map<String, Any?>>) ?: emptyList()
-    }
-
     override suspend fun load(url: String): LoadResponse {
         val videoId = url.substringAfterLast("/api/video/").substringBefore("/").trim()
         val root = getJson("/api/video/$videoId")
-        val data = (root["data"] as? Map<String, Any?>) ?: root
-        val video = (data["video"] as? Map<String, Any?>) ?: data
+        val data = root.optJSONObject("data") ?: root
+        val video = data.optJSONObject("video") ?: data
 
-        val title = (video["title"] as? String) ?: "Unknown"
-        val poster = video["poster_url"] as? String ?: video["poster"] as? String
-        val plot = video["description"] as? String ?: video["overview"] as? String
-        val year = (video["year"] as? Double)?.toInt()
-        val rating = (video["rating"] as? Double)
-        val isSeries = video["seasons"] != null ||
-                (video["type"] as? String)?.equals("series", true) == true
+        val title = video.optString("title", "Unknown")
+        val poster = video.optString("poster_url", "").ifBlank { video.optString("poster", "") }
+        val plot = video.optString("description", "").ifBlank { video.optString("overview", "") }
+        val year = video.optInt("year", 0).takeIf { it > 0 }
+        val rating = video.optDouble("rating", 0.0).takeIf { it > 0 }
+        val isSeries = video.has("seasons") ||
+                video.optString("type", "").equals("series", ignoreCase = true)
 
         if (!isSeries) {
-            return newMovieLoadResponse(title, url, TvType.Movie, "$videoId") {
+            return newMovieLoadResponse(title, url, TvType.Movie, videoId) {
                 this.posterUrl = poster
                 this.plot = plot
                 this.year = year
-                this.score = rating
+                this.score = rating?.let { Score.from(it.toFloat()) }
             }
         }
 
-        val seasonsList = asMapList(video["seasons"])
+        val seasons = video.optJSONArray("seasons") ?: JSONArray()
         val episodes = ArrayList<Episode>()
 
-        for (s in seasonsList) {
-            val seasonId = (s["id"] as? Double)?.toInt() ?: continue
-            val seasonName = s["name"] as? String ?: "موسم ${seasonId}"
-            val seasonNumber = (s["season_number"] as? Double)?.toInt() ?: 1
+        for (si in 0 until seasons.length()) {
+            val s = seasons.optJSONObject(si) ?: continue
+            val seasonId = s.optInt("id", -1)
+            if (seasonId == -1) continue
+            val seasonNumber = s.optInt("season_number", si + 1)
             val epRoot = getJson("/api/episodes/$seasonId")
-            val epList = epRoot["data"] as? List<Map<String, Any?>>
-                ?: epRoot["episodes"] as? List<Map<String, Any?>>
-                ?: emptyList()
-            epList.forEachIndexed { i, e ->
-                val epId = (e["id"] as? Double)?.toInt() ?: return@forEachIndexed
-                val epNum = (e["episode_number"] as? Double)?.toInt() ?: (i + 1)
-                val epTitle = (e["title"] as? String)?.takeIf { it.isNotBlank() }
+            val epList = epRoot.optJSONArray("data")
+                ?: epRoot.optJSONArray("episodes")
+                ?: JSONArray()
+            for (i in 0 until epList.length()) {
+                val e = epList.optJSONObject(i) ?: continue
+                val epId = e.optInt("id", -1)
+                if (epId == -1) continue
+                val epNum = e.optInt("episode_number", i + 1)
+                val epTitle = e.optString("title", "").takeIf { it.isNotBlank() }
                     ?: "الحلقة $epNum"
                 episodes.add(
-                    Episode(
-                        data = "$epId",
-                        name = epTitle,
-                        season = seasonNumber,
-                        episode = epNum,
-                        posterUrl = e["thumbnail_url"] as? String ?: poster
-                    )
+                    newEpisode(epId.toString()) {
+                        this.name = epTitle
+                        this.season = seasonNumber
+                        this.episode = epNum
+                        this.posterUrl = e.optString("thumbnail_url", "").ifBlank { poster }
+                    }
                 )
             }
         }
@@ -186,8 +178,7 @@ class StardimaProvider : MainAPI() {
             this.posterUrl = poster
             this.plot = plot
             this.year = year
-            this.score = rating
-            this.showSeasonLists = true
+            this.score = rating?.let { Score.from(it.toFloat()) }
         }
     }
 
@@ -200,59 +191,55 @@ class StardimaProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        // data = episode id أو movie id
-        val serversRoot = getJson("/api/episodes/${data}/servers")
-        val serversData = (serversData(serversRoot) ?: serversRoot)
-        val servers = asMapList(serversData["servers"])
+        val serversRoot = getJson("/api/episodes/$data/servers")
+        val servers = serversRoot.optJSONArray("servers") ?: JSONArray()
 
         var found = false
-        for (s in servers) {
-            val label = s["label"] as? String ?: "Server"
-            val link = s["url"] as? String ?: continue
-            if (link.isBlank()) continue
 
-            // hyperwatching (السيرفر الرئيسي) — رابط مباشر أو صفحة watch
-            if (link.contains("hyperwatching.com")) {
-                resolveHyperwatching(link, label, callback)?.let { found = true }
-                continue
+        // رابط المشاهدة الرئيسي
+        val watch = serversRoot.optString("watch_url", "")
+        if (watch.isNotBlank()) {
+            if (watch.contains("hyperwatching.com")) {
+                resolveHyperwatching(watch, "Hyperwatching", callback)?.let { found = found || it }
+            } else {
+                loadExtractor(watch, "$mainUrl/", subtitleCallback, callback)
+                found = true
             }
-
-            // سيرفرات خارجية — CloudStream يستخرجها تلقائياً
-            found = true
-            loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
         }
 
-        // رابط المشاهدة المباشر watch_url
-        val watch = serversData["watch_url"] as? String
-        if (watch != null && watch.contains("hyperwatching.com/watch/")) {
-            resolveHyperwatching(watch, "Main", callback)?.let { found = found || it }
+        // سيرفرات إضافية
+        for (i in 0 until servers.length()) {
+            val s = servers.optJSONObject(i) ?: continue
+            val label = s.optString("label", "Server")
+            val link = s.optString("url", "").trim()
+            if (link.isEmpty()) continue
+
+            if (link.contains("hyperwatching.com")) {
+                resolveHyperwatching(link, label, callback)?.let { found = found || it }
+            } else {
+                loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
+                found = true
+            }
         }
 
         return found
     }
 
-    private fun serversData(root: Map<String, Any?>): Map<String, Any?>? {
-        return root as? Map<String, Any?>
-    }
-
-    /** hyperwatching: صفحة watch تحتوي linkId، ثم /embed/{hash}/server/{id}/url يعطي الرابط النهائي */
+    /** hyperwatching: نحاول نستخرج الروابط المباشرة من صفحة المشاهدة */
     private suspend fun resolveHyperwatching(
         watchUrl: String,
         label: String,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        try {
+        return try {
             val origin = Regex("https?://[^/]+").find(watchUrl)?.value
                 ?: "https://v2.hyperwatching.com"
-            val hashId = watchUrl.substringAfterLast("/watch/").trim()
 
-            // نفحص صفحة المشاهدة لاستخراج معرفات السيرفرات
             val page = app.get(watchUrl, headers = mapOf(
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
-                "Referer" to "https://v2.hyperwatching.com/"
+                "Referer" to "$origin/"
             )).text
 
-            // روابط m3u8/mp4 مباشرة داخل الصفحة
             Regex("(https?://[^\"'\\s]+\\.(?:m3u8|mp4)[^\"'\\s]*)").findAll(page)
                 .forEach { m ->
                     val u = m.groupValues[1]
@@ -262,19 +249,15 @@ class StardimaProvider : MainAPI() {
                             name = label,
                             url = u
                         ) {
-                            this.type = if (u.endsWith(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                            this.type = if (u.endsWith(".m3u8"))
+                                ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
                             this.referer = "$origin/"
                         }
                     )
                 }
-
-            // بديل: نمرر صفحة embed للـloadExtractor
-            val embedPage = "$origin/embed/$hashId"
-            loadExtractor(embedPage, "$origin/", { }, callback)
-
-            return true
+            true
         } catch (e: Exception) {
-            return false
+            false
         }
     }
 }
