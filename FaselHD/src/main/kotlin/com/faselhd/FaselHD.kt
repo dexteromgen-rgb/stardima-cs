@@ -76,6 +76,11 @@ class FaselHD(private val context: Context) : MainAPI() {
     override var name = "FaselHD"
     override val hasQuickSearch = true
     override val hasDownloadSupport = true
+
+    override val getMainPageTimeoutMs: Long? = 180_000L
+    override val searchTimeoutMs: Long? = 180_000L
+    override val loadTimeoutMs: Long? = 180_000L
+    override val loadLinksTimeoutMs: Long? = 240_000L
     override var mainUrl = "https://www.fasel-hd.co"
     override var lang = "ar"
     override val hasMainPage = true
@@ -131,6 +136,9 @@ class FaselHD(private val context: Context) : MainAPI() {
     private val noRedirectClient by lazy {
         app.baseClient.newBuilder()
             .cookieJar(CookieJar.NO_COOKIES)
+            .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()

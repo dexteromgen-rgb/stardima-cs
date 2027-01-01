@@ -1,4 +1,4 @@
-version = 6
+version = 7
 
 cloudstream {
     description = "FaselHD - أفلام ومسلسلات وأنمي مترجم (faselhd.cc)"
