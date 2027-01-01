@@ -1,12 +1,19 @@
 package com.faselhd
 
+import android.content.Context
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.Plugin
-import android.content.Context
 
 @CloudstreamPlugin
 class FaselHDPlugin : Plugin() {
     override fun load(context: Context) {
+        appContext = context.applicationContext ?: context
         registerMainAPI(FaselHDProvider())
+    }
+
+    companion object {
+        @Volatile
+        var appContext: Context? = null
+            private set
     }
 }
