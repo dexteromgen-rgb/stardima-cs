@@ -1034,7 +1034,7 @@ class FaselHD(private val context: Context) : MainAPI() {
                 }
             }
 
-            val resolved = resolveWithWebView(playerUrl, data)
+            val resolved = resolveWithWebView(playerUrl, data) { tag -> diag("F-$tag", playerUrl) }
             if (resolved != null) {
                 if (isSupportedMediaUrl(resolved)) {
                     emitStream(resolved, playerUrl, ::emitOnce)
@@ -1058,8 +1058,11 @@ class FaselHD(private val context: Context) : MainAPI() {
     // ------------------------------------------------------------------
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun resolveWithWebView(iframeUrl: String, referer: String): String? =
-        suspendCancellableCoroutine { cont ->
+    private suspend fun resolveWithWebView(
+        iframeUrl: String,
+        referer: String,
+        diag: (String) -> Unit = {}
+    ): String? = suspendCancellableCoroutine { cont ->
             val activity = activeActivity()
             if (activity == null || activity.isFinishing || activity.isDestroyed) {
                 cont.resume(null)
@@ -1330,6 +1333,8 @@ class FaselHD(private val context: Context) : MainAPI() {
                     })();
                 """.trimIndent()
 
+                var consoleErrors = 0
+                var playerReqs = 0
                 val webClient = object : WebViewClient() {
 
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -1337,15 +1342,11 @@ class FaselHD(private val context: Context) : MainAPI() {
                         if (!url.startsWith("http", ignoreCase = true)) return true
                         val host = runCatching { Uri.parse(url).host }.getOrNull() ?: return true
                         val lowerUrl = url.lowercase()
-
                         if (host.contains("fasel-hd", ignoreCase = true)) return false
-
                         if (host.contains("recaptcha") || lowerUrl.contains("google.com/ads") ||
                             lowerUrl.contains("googlesyndication.com") || lowerUrl.contains("doubleclick") ||
                             host.contains("melbet")
-                        ) {
-                            return true
-                        }
+                        ) return true
                         return false
                     }
 
@@ -1359,6 +1360,19 @@ class FaselHD(private val context: Context) : MainAPI() {
                         runCatching { view?.evaluateJavascript(snifferJs, null) }
                         if (!finished) {
                             view?.evaluateJavascript(strategyJs(attempt), null)
+                        }
+                        runCatching {
+                            view?.evaluateJavascript(
+                                "(function(){try{return document.title+'||'+(document.documentElement.innerHTML.toLowerCase().includes('just a moment')?'CF':'OK')+'||'+document.querySelectorAll('video,jw-player,.jwplayer').length}catch(e){return 'ERR||?||?'}})()"
+                            ) { res ->
+                                val p = res?.removeSurrounding("\"")?.split("||") ?: return@evaluateJavascript
+                                diag(
+                                    "عنوان=" + (p.getOrNull(0)?.take(30) ?: "?") +
+                                        "|" + (p.getOrNull(1) ?: "?") +
+                                        "|فيديو=" + (p.getOrNull(2) ?: "?") +
+                                        "|أخطاءJS=$consoleErrors|طلباتمشغل=$playerReqs"
+                                )
+                            }
                         }
                     }
 
@@ -1411,6 +1425,7 @@ class FaselHD(private val context: Context) : MainAPI() {
                         if (method.equals("GET", ignoreCase = true) &&
                             (lower.contains("fasel") || lower.contains("jwplayer") || lower.contains("config") || lower.contains("player"))
                         ) {
+                            playerReqs++
                             try {
                                 val reqBuilder = OkRequest.Builder()
                                     .url(url)
@@ -1443,6 +1458,8 @@ class FaselHD(private val context: Context) : MainAPI() {
                         val text = msg?.message() ?: ""
                         if (text.startsWith("NET_MEDIA::")) {
                             handleFoundLink(text.substringAfter("::").trim())
+                        } else if (msg?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            consoleErrors++
                         }
                         return true
                     }
