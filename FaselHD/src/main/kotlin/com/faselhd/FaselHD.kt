@@ -1015,6 +1015,11 @@ class FaselHD(private val context: Context) : MainAPI() {
             }
 
             val direct = fetchPlayerSource(playerUrl, data)
+            // تشخيص مرحلة سحب m3u8 من صفحة المشغل
+            diag(
+                if (direct == null) "E-مشغل-فاضي" else "E-مشغل-${direct.length}حرف-${Regex("""\.m3u8""", RegexOption.IGNORE_CASE).findAll(direct).count()}m3u8",
+                playerUrl
+            )
             if (direct != null) {
                 if (isSupportedMediaUrl(direct)) {
                     emitStream(direct, playerUrl, ::emitOnce)
