@@ -343,6 +343,32 @@ class FaselHDProvider : MainAPI() {
                 val u = f.attr("data-src").ifBlank { f.attr("src") }.trim()
                 if (u.startsWith("http")) playerUrls.add(u)
             }
+        // كل الـiframe الذي يحوي player/embed/video
+        doc.select("iframe[src], iframe[data-src]").forEach { f ->
+            val u = f.attr("data-src").ifBlank { f.attr("src") }.trim()
+            if (u.startsWith("http") &&
+                (u.contains("player") || u.contains("embed") || u.contains("video")) &&
+                !u.contains("?p=")
+            ) playerUrls.add(u)
+        }
+        // نمط تبديل السيرفرات: onclick="player_iframe.location.href='...'"
+        doc.select("[onclick]").forEach { el ->
+            Regex("""player_iframe\.location\.href\s*=\s*['"]([^'"]+)['"]""")
+                .find(el.attr("onclick"))?.groupValues?.get(1)?.trim()
+                ?.let { playerUrls.add(it) }
+        }
+        // روابط داخل السكربتات
+        doc.select("script").forEach { s ->
+            val data = s.data()
+            if (data.isNotBlank()) {
+                Regex("""https?://[^\s"'<>]+""").findAll(data).forEach { m ->
+                    val url = m.value
+                    if (url.contains("player") || url.contains("embed") || url.contains("video_player")) {
+                        playerUrls.add(url)
+                    }
+                }
+            }
+        }
         doc.select("ul.tabs-ul li[onclick], li[onclick*=video_player]").forEach { li ->
             Regex("""(https?://[^'"]*video_player\?player_token=[^'"]+)""")
                 .find(li.attr("onclick"))
