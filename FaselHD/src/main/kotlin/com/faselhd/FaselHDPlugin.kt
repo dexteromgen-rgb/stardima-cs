@@ -7,13 +7,6 @@ import com.lagradost.cloudstream3.plugins.Plugin
 @CloudstreamPlugin
 class FaselHDPlugin : Plugin() {
     override fun load(context: Context) {
-        appContext = context.applicationContext ?: context
-        registerMainAPI(FaselHDProvider())
-    }
-
-    companion object {
-        @Volatile
-        var appContext: Context? = null
-            private set
+        registerMainAPI(FaselHD(context))
     }
 }
