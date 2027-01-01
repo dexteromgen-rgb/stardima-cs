@@ -77,9 +77,9 @@ class FaselHD(private val context: Context) : MainAPI() {
     override val hasQuickSearch = true
     override val hasDownloadSupport = true
 
-    override val getMainPageTimeoutMs: Long? = 180_000L
-    override val searchTimeoutMs: Long? = 180_000L
-    override val loadTimeoutMs: Long? = 180_000L
+    override val getMainPageTimeoutMs: Long? = 240_000L
+    override val searchTimeoutMs: Long? = 150_000L
+    override val loadTimeoutMs: Long? = 150_000L
     override val loadLinksTimeoutMs: Long? = 240_000L
     override var mainUrl = "https://www.fasel-hd.co"
     override var lang = "ar"
@@ -476,18 +476,8 @@ class FaselHD(private val context: Context) : MainAPI() {
         "$mainUrl/movies" to "أفلام أجنبية",
         "$mainUrl/series" to "مسلسلات أجنبية",
         "$mainUrl/episodes" to "أحدث الحلقات",
-        "$mainUrl/asian-episodes" to "حلقات آسيوية",
-        "$mainUrl/anime-episodes" to "حلقات الأنمي",
         "$mainUrl/anime" to "الأنمي",
-        "$mainUrl/anime-movies" to "أفلام الأنمي",
-        "$mainUrl/asian-movies" to "أفلام آسيوية",
-        "$mainUrl/asian-series" to "مسلسلات آسيوية",
-        "$mainUrl/tvepisodes" to "حلقات البرامج",
-        "$mainUrl/tvshows" to "البرامج",
-        "$mainUrl/dubbed-movies" to "أفلام مدبلجة",
-        "$mainUrl/hindi" to "أفلام هندية",
-        "$mainUrl/all-movies" to "جميع الأفلام",
-        "$mainUrl/most_recent" to "أحدث الإضافات"
+        "$mainUrl/dubbed-movies" to "أفلام مدبلجة"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
