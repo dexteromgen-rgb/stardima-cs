@@ -94,10 +94,6 @@ class FaselHD(private val context: Context) : MainAPI() {
         var redirectUrl: String? = null
     }
 
-    // ------------------------------------------------------------------
-    // قاعدة الطلبات + حل Cloudflare (WebView مخفي)
-    // ------------------------------------------------------------------
-
     private val cfLock = Mutex()
 
     private fun activeActivity(): Activity? {
@@ -143,8 +139,6 @@ class FaselHD(private val context: Context) : MainAPI() {
             .followSslRedirects(false)
             .build()
     }
-
-    // الموقع قد يحوّل إلى المضيف القياسي؛ احتفظ بجذر المضيف بعد أول تحويل ناجح.
     private suspend fun baseUrl(): String {
         redirectUrl?.let { return it }
         return try {
@@ -219,8 +213,6 @@ class FaselHD(private val context: Context) : MainAPI() {
             (lower.contains("_cf_chl_") || lower.contains("verify you are human") || lower.contains("just a moment"))
         return explicitMarkers.any { marker -> lower.contains(marker) } || turnstileChallenge
     }
-
-    // Keep ordinary HTTP attempts short; Cloudflare and network-level failures get one WebView fallback.
     private suspend fun smartGet(url: String, referer: String? = null): Document {
         val cleanUrl = toAbsolute(url, mainUrl) ?: url.trim()
         var challengeDetected = false
@@ -247,7 +239,6 @@ class FaselHD(private val context: Context) : MainAPI() {
                     (response.code in 200..299 && html.isBlank()) ||
                     (response.code !in 200..299 && response.code !in 300..308)
                 ) {
-                    // Like the reference plugin, any unsuccessful HTTP status gets a Chromium attempt.
                     challengeDetected = true
                     break
                 }
@@ -263,7 +254,6 @@ class FaselHD(private val context: Context) : MainAPI() {
                         break
                     }
                     attempt == 2 -> {
-                        // A WebView uses Chromium's network stack and can succeed where OkHttp times out.
                         challengeDetected = true
                         break
                     }
@@ -431,11 +421,6 @@ class FaselHD(private val context: Context) : MainAPI() {
         }
     }
 
-    // ------------------------------------------------------------------
-    // دمج بطاقات المواسم المبعثرة في بطاقة واحدة لكل مسلسل
-    // (كل موسم في الموقع يمثل post مستقل بعنوان "مسلسل X الموسم ...")
-    // ------------------------------------------------------------------
-
     private val seriesTitleMarkers = setOf("موسم", "الموسم", "Season", "season")
 
     private fun normalizeSeriesTitle(title: String): String {
@@ -459,10 +444,6 @@ class FaselHD(private val context: Context) : MainAPI() {
         }
         return grouped.values.toList()
     }
-
-    // ------------------------------------------------------------------
-    // الصفحة الرئيسية + الأقسام
-    // ------------------------------------------------------------------
 
     private fun hasNextPage(doc: Document, nextPage: Int): Boolean {
         val pagePath = Regex("""/page/$nextPage(?:/|[?#]|$)""", RegexOption.IGNORE_CASE)
@@ -529,10 +510,6 @@ class FaselHD(private val context: Context) : MainAPI() {
         return newHomePageResponse(request.name, items, hasNext)
     }
 
-    // ------------------------------------------------------------------
-    // البحث (نفس آلية موقع فاصل)
-    // ------------------------------------------------------------------
-
     private suspend fun liveSearchResults(query: String): List<SearchResponse> {
         return try {
             val base = baseUrl()
@@ -582,18 +559,12 @@ class FaselHD(private val context: Context) : MainAPI() {
         var items = document.select("div#postList div.postDiv, div.postDiv, article")
             .mapNotNull { it.toSearchResult(docBase) }
         val hasNext = hasNextPage(document, page + 1)
-
-        // If the ordinary WordPress search is blocked, use the site's own AJAX search.
         if (items.isEmpty() && page == 1) {
             items = liveSearchResults(query)
         }
 
         return newSearchResponseList(groupResults(items), hasNext)
     }
-
-    // ------------------------------------------------------------------
-    // التفاصيل: فيلم أو مسلسل بمواسمه وحلقاته الحقيقية
-    // ------------------------------------------------------------------
 
     private fun extractSeasonNumber(titleText: String?, fallback: Int): Int {
         val text = titleText ?: return fallback
@@ -755,10 +726,6 @@ class FaselHD(private val context: Context) : MainAPI() {
         }
     }
 
-    // ------------------------------------------------------------------
-    // روابط المشاهدة
-    // ------------------------------------------------------------------
-
     private fun extractWatchUrls(doc: Document): List<String> {
         val results = linkedSetOf<String>()
         val pageBase = doc.location().takeIf { it.startsWith("http", ignoreCase = true) } ?: mainUrl
@@ -812,8 +779,6 @@ class FaselHD(private val context: Context) : MainAPI() {
 
         return results.toList()
     }
-
-    // فك تشفير روابط المشغل الداخلي (بنفس مفاتيح الموقع)
     private val decryptAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/"
     private val decryptKey1 = "V2@%YSU2B]G~"
     private val decryptKey2 = "bv0fim4qf17"
@@ -909,8 +874,6 @@ class FaselHD(private val context: Context) : MainAPI() {
                 )
             )
         }
-
-        // نسخة ثانية بريفيرر الموقع الرئيسي — بعض سيرفرات CDN ترفض غيره
         val siteRoot = "$mainUrl/"
         if (!referer.equals(siteRoot, ignoreCase = true)) {
             runCatching {
@@ -971,7 +934,6 @@ class FaselHD(private val context: Context) : MainAPI() {
         }
 
         val playerUrls = extractWatchUrls(doc)
-        // روابط تشخيص مؤقتة — تحدد مرحلة الفشل بدقة
         val isChallenge = doc.text().contains("Just a moment", true)
         fun diag(tag: String, url: String) = runCatching {
             callback(
@@ -1015,7 +977,6 @@ class FaselHD(private val context: Context) : MainAPI() {
             }
 
             val direct = fetchPlayerSource(playerUrl, data)
-            // تشخيص مرحلة سحب m3u8 من صفحة المشغل
             diag(
                 if (direct == null) "E-مشغل-فاضي" else "E-مشغل-${direct.length}حرف-${Regex("""\.m3u8""", RegexOption.IGNORE_CASE).findAll(direct).count()}m3u8",
                 playerUrl
@@ -1055,10 +1016,6 @@ class FaselHD(private val context: Context) : MainAPI() {
 
         return found
     }
-
-    // ------------------------------------------------------------------
-    // مستخرج WebView لمشغل فاصل (فك تشفير enc: + التقاط m3u8)
-    // ------------------------------------------------------------------
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun resolveWithWebView(iframeUrl: String, referer: String): String? =
@@ -1130,8 +1087,6 @@ class FaselHD(private val context: Context) : MainAPI() {
                     userAgentString = userAgent
                     blockNetworkImage = true
                 }
-
-                // تمرير كوكيز Cloudflare المحلولة إلى الـ WebView
                 val cookieManager = CookieManager.getInstance()
                 runCatching {
                     cookieManager.setAcceptCookie(true)
