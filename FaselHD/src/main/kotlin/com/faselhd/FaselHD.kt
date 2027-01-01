@@ -912,6 +912,37 @@ class FaselHD(private val context: Context) : MainAPI() {
             )
         }
 
+        // نسخة ثانية بريفيرر الموقع الرئيسي — بعض سيرفرات CDN ترفض غيره
+        val siteRoot = "$mainUrl/"
+        if (!referer.equals(siteRoot, ignoreCase = true)) {
+            runCatching {
+                callback(
+                    ExtractorLink(
+                        source = name,
+                        name = (if (type == ExtractorLinkType.M3U8) "$name Auto" else name) + " (Alt)",
+                        url = url,
+                        referer = siteRoot,
+                        quality = quality,
+                        headers = mapOf("User-Agent" to userAgent, "Referer" to siteRoot),
+                        extractorData = "",
+                        type = type,
+                        audioTracks = emptyList(),
+                    )
+                )
+            }
+            if (type == ExtractorLinkType.M3U8) {
+                try {
+                    M3u8Helper.generateM3u8(
+                        source = name,
+                        streamUrl = url,
+                        referer = siteRoot,
+                        headers = mapOf("User-Agent" to userAgent, "Referer" to siteRoot),
+                    ).forEach(callback)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         if (type == ExtractorLinkType.M3U8) {
             try {
                 M3u8Helper.generateM3u8(
