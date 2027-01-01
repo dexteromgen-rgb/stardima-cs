@@ -73,7 +73,7 @@ import kotlin.coroutines.resume
 
 class FaselHD(private val context: Context) : MainAPI() {
 
-    override var name = "فاصل إعلاني (FaselHD)"
+    override var name = "FaselHD"
     override val hasQuickSearch = true
     override val hasDownloadSupport = true
     override var mainUrl = "https://www.fasel-hd.co"
