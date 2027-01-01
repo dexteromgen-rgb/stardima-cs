@@ -60,8 +60,6 @@ class FaselHDProvider : MainAPI() {
     override val supportedTypes = setOf(
         TvType.Movie, TvType.TvSeries, TvType.Anime, TvType.AsianDrama
     )
-
-    // One WebView page load per home section, so the app needs a wide budget.
     override val getMainPageTimeoutMs: Long? = 150_000L
     override val searchTimeoutMs: Long? = 90_000L
     override val loadTimeoutMs: Long? = 70_000L
@@ -74,8 +72,6 @@ class FaselHDProvider : MainAPI() {
         private const val HTML_TTL_MS = 5 * 60 * 1000L
         private const val STREAM_REFERER = "https://www.faselhd.cc/"
         private const val STREAM_ORIGIN = "https://www.faselhd.cc"
-
-        // Home sections, detail pages and recommendations repeat URLs.
         private val htmlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -97,10 +93,6 @@ class FaselHDProvider : MainAPI() {
         "$mainUrl/anime-movies"  to "أفلام أنمي",
     )
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // Reading faselhd.cc
-    // ──────────────────────────────────────────────────────────────────────────
-
     private fun cookies(): String? = try {
         CookieManager.getInstance()?.getCookie(mainUrl)
     } catch (_: Throwable) {
@@ -112,7 +104,6 @@ class FaselHDProvider : MainAPI() {
         headers["User-Agent"] = cfUserAgent.ifBlank { USER_AGENT }
         headers.putIfAbsent("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         headers.putIfAbsent("Accept-Language", "ar,en-US;q=0.9,en;q=0.8")
-        // cf_clearance is scoped to faselhd.cc; never leak it to player hosts.
         if (url.contains("faselhd.cc", ignoreCase = true)) {
             cookies()?.takeIf { it.isNotBlank() }?.let { headers["Cookie"] = it }
         }
@@ -176,7 +167,6 @@ class FaselHDProvider : MainAPI() {
         referer: String? = null,
         useCache: Boolean = true
     ): Document? {
-        // Once the hidden browser has solved the challenge, let it do the work.
         if (!SiteWeb.pageOpen) {
             plainDocument(url, referer)?.let { if (!isCloudflareChallenge(it)) return it }
         }
@@ -187,14 +177,9 @@ class FaselHDProvider : MainAPI() {
             null
         }
     }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // Main Page
-    // ──────────────────────────────────────────────────────────────────────────
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val url = if (page == 1) request.data else "${request.data.trimEnd('/')}/page/$page"
         val doc = getDocument(url)
-        // Listing/category pages use div.postDiv; the home page uses div.blockMovie.
         val list = doc?.select("div.postDiv, div.blockMovie")?.mapNotNull { it.toSearchResult() }
             ?: emptyList()
         return newHomePageResponse(request.name, list)
@@ -203,7 +188,6 @@ class FaselHDProvider : MainAPI() {
     private fun Element.toSearchResult(): SearchResponse? {
         val href = selectFirst("a")?.attr("href")?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        // The site puts its own promo card first; it is not a title.
         if (href.contains("faselplus", ignoreCase = true)) return null
         val title = clean(selectFirst("div.h1, div.h5, .h1, .h5")?.text())
             .takeIf { it.isNotEmpty() } ?: return null
@@ -217,21 +201,13 @@ class FaselHDProvider : MainAPI() {
             this.quality = getQualityFromString(quality)
         }
     }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // Search – the normal /?s= result page
-    // ──────────────────────────────────────────────────────────────────────────
     override suspend fun search(query: String): List<SearchResponse> {
-        // The site's own search (the AJAX endpoint the header search box uses)
-        // finds more titles than the /?s= page, which returns a short excerpt.
         val ajaxUrl = "$mainUrl/wp-admin/admin-ajax.php"
         val body = "action=dtc_live&trsearch=" + urlEncode(query)
         val ajaxHeaders = mapOf(
             "Content-Type" to "application/x-www-form-urlencoded; charset=UTF-8",
             "X-Requested-With" to "XMLHttpRequest"
         )
-
-        // Fast path: a plain request works once the device holds a clearance cookie.
         val plain = try {
             withTimeoutOrNull(HTTP_TIMEOUT_MS) {
                 app.post(
@@ -246,8 +222,6 @@ class FaselHDProvider : MainAPI() {
         }
         plain?.select("div.postDiv")?.mapNotNull { it.toSearchResult() }
             ?.takeIf { it.isNotEmpty() }?.let { return it }
-
-        // Same endpoint, but sent from inside the hidden browser page.
         val ajaxHtml = try {
             webHtml(ajaxUrl, mainUrl, body)
         } catch (_: Throwable) {
@@ -258,8 +232,6 @@ class FaselHDProvider : MainAPI() {
                 .select("div.postDiv").mapNotNull { it.toSearchResult() }
             if (hits.isNotEmpty()) return hits
         }
-
-        // Last resort: the normal /?s= result page.
         val doc = getDocument("$mainUrl/?s=${urlEncode(query)}") ?: return emptyList()
         return doc.select("div.postDiv, div.blockMovie").mapNotNull { it.toSearchResult() }
     }
@@ -278,10 +250,6 @@ class FaselHDProvider : MainAPI() {
             ""
         ).trim()
     }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // Load (detail page)
-    // ──────────────────────────────────────────────────────────────────────────
     override suspend fun load(url: String): LoadResponse? {
         val doc = getDocument(url) ?: return null
         val title = clean(doc.selectFirst(".singleInfo .title, .singleInfo h1, div.title")?.ownText())
@@ -319,22 +287,12 @@ class FaselHDProvider : MainAPI() {
             }
         }
     }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // Load Links
-    // The player page (video_player?player_token=…) has the master .m3u8 and
-    // one .m3u8 per quality in its HTML (button data-url attributes). It is
-    // read through the hidden WebView, and every URL is sent to the player
-    // with the headers the site's own player sends. The .m3u8 is caught in a
-    // WebView as a fallback when the HTML has no stream URL.
-    // ──────────────────────────────────────────────────────────────────────────
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        // Fresh page: its player token and stream links are short-lived.
         val doc = getDocument(data, useCache = false) ?: return false
 
         val playerUrls = LinkedHashSet<String>()
@@ -343,7 +301,6 @@ class FaselHDProvider : MainAPI() {
                 val u = f.attr("data-src").ifBlank { f.attr("src") }.trim()
                 if (u.startsWith("http")) playerUrls.add(u)
             }
-        // كل الـiframe الذي يحوي player/embed/video
         doc.select("iframe[src], iframe[data-src]").forEach { f ->
             val u = f.attr("data-src").ifBlank { f.attr("src") }.trim()
             if (u.startsWith("http") &&
@@ -351,13 +308,11 @@ class FaselHDProvider : MainAPI() {
                 !u.contains("?p=")
             ) playerUrls.add(u)
         }
-        // نمط تبديل السيرفرات: onclick="player_iframe.location.href='...'"
         doc.select("[onclick]").forEach { el ->
             Regex("""player_iframe\.location\.href\s*=\s*['"]([^'"]+)['"]""")
                 .find(el.attr("onclick"))?.groupValues?.get(1)?.trim()
                 ?.let { playerUrls.add(it) }
         }
-        // روابط داخل السكربتات
         doc.select("script").forEach { s ->
             val data = s.data()
             if (data.isNotBlank()) {
@@ -415,7 +370,6 @@ class FaselHDProvider : MainAPI() {
     /** Stream URL + quality label pairs found in the player page HTML. */
     private fun parsePlayerStreams(html: String): List<Pair<String, String>> {
         val out = LinkedHashMap<String, String>()
-        // Quality buttons: <button class="hd_btn" data-url="...m3u8">1080p</button>
         Regex(
             "data-url\\s*=\\s*[\"'](https?://[^\"']+\\.(?:m3u8|mp4)[^\"']*)[\"'][^>]*>([^<]*)<",
             RegexOption.IGNORE_CASE
@@ -423,7 +377,6 @@ class FaselHDProvider : MainAPI() {
             val url = m.groupValues[1].trim()
             if (url.isNotEmpty()) out.putIfAbsent(url, clean(m.groupValues[2]).lowercase())
         }
-        // Any other direct stream URL in the player setup script.
         Regex("https?://[^\"'\\s<>\\\\]+\\.(?:m3u8|mp4)(?:\\?[^\"'\\s<>\\\\]*)?")
             .findAll(html).forEach { m ->
                 val url = m.value.trim().trimEnd('\\', ',')
@@ -482,7 +435,6 @@ class FaselHDProvider : MainAPI() {
             val resolver = WebViewResolver(
                 interceptUrl = Regex("""\.m3u8|\.mp4"""),
                 userAgent = null,
-                // OkHttp breaks Cloudflare's cookie handling inside the WebView.
                 useOkhttp = false,
                 timeout = PLAYER_VIEW_TIMEOUT_MS,
                 script = """
@@ -557,8 +509,6 @@ internal object SiteWeb {
     @Volatile private var xhrWorks: Boolean? = null
 
     private const val ANCHOR_URL = "https://www.faselhd.cc/"
-
-    // Titles that only a Cloudflare challenge page has.
     private val CHALLENGE_TITLES = listOf(
         "just a moment", "attention required", "checking your browser",
         "ddos protection"
@@ -594,8 +544,6 @@ internal object SiteWeb {
         } catch (_: Throwable) {
             return null
         }
-
-        // A POST has no page to show, so it needs one open page first.
         if (postBody != null) {
             if (!anchorReady && openAnchor(webView) == null) return null
             return xhr(webView, url, postBody, referer, minOf(timeoutMs, XHR_TIMEOUT_MS))
@@ -636,15 +584,12 @@ internal object SiteWeb {
         postBody: String?,
         forceNavigate: Boolean
     ): String? {
-        // Every later page comes out of the open page: no new page load, so a
-        // slow TV box does not have to render ten pages for the home screen.
         if (!forceNavigate && postBody == null && anchorReady && xhrWorks != false) {
             val html = xhr(webView, url, null, referer, minOf(timeoutMs, XHR_TIMEOUT_MS))
             if (looksLikePage(html)) {
                 xhrWorks = true
                 return html
             }
-            // XHR did not give a page: go back to loading the page itself.
             xhrWorks = false
         }
 
@@ -653,8 +598,6 @@ internal object SiteWeb {
             anchorReady = true
             return html
         }
-        // The page did not finish (stuck challenge or slow load): drop the
-        // WebView so the next request starts with a clean browser.
         reset(webView)
         return null
     }
@@ -729,8 +672,6 @@ internal object SiteWeb {
         if (a.isNullOrBlank()) return false
         return a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
     }
-
-    // A stream button that the player page made: <button class="hd_btn" data-url="https://...m3u8">
     private val STREAM_BUTTON_RE =
         Regex("""data-url\s*=\s*["']https?://[^"']+\.(?:m3u8|mp4)""", RegexOption.IGNORE_CASE)
 
@@ -761,7 +702,6 @@ internal object SiteWeb {
             }
 
             override fun onPageFinished(v: WebView, u: String) {
-                // A finish event for the page that was open before must not count.
                 if (pageStarted.get() || sameUrl(u, url) || (oldUrl != null && !sameUrl(u, oldUrl))) {
                     firstPageDone.set(true)
                 }
@@ -772,7 +712,6 @@ internal object SiteWeb {
                 request: WebResourceRequest,
                 error: WebResourceError
             ) {
-                // Only a main frame error means the page itself failed.
                 if (request.isForMainFrame && !firstPageDone.get()) failed.complete(Unit)
             }
         }
@@ -787,16 +726,12 @@ internal object SiteWeb {
 
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            // Wait for the new page to finish loading. Reading before that gives
-            // the previous page, which made every home section show the same items.
             if (firstPageDone.get()) {
                 val current = try {
                     webView.url
                 } catch (_: Throwable) {
                     null
                 }
-                // Accept a redirect (Cloudflare may send the browser elsewhere),
-                // but never the old page.
                 val movedOn = current == null || sameUrl(current, url) ||
                         oldUrl == null || !sameUrl(current, oldUrl)
                 if (movedOn) {
@@ -895,7 +830,6 @@ internal object SiteWeb {
             .find(html)?.groupValues?.get(1).orEmpty().lowercase()
         if (CHALLENGE_TITLES.any { title.contains(it) }) return false
         val lower = html.lowercase()
-        // Markup that only the Cloudflare challenge page has.
         if (lower.contains("id=\"challenge-form") ||
             lower.contains("id=\"challenge-stage") ||
             lower.contains("id=\"challenge-body") ||
