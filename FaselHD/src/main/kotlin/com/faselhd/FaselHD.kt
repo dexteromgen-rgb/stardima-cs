@@ -971,6 +971,21 @@ class FaselHD(private val context: Context) : MainAPI() {
         }
 
         val playerUrls = extractWatchUrls(doc)
+        // روابط تشخيص مؤقتة — تحدد مرحلة الفشل بدقة
+        val isChallenge = doc.text().contains("Just a moment", true)
+        fun diag(tag: String, url: String) = runCatching {
+            callback(
+                ExtractorLink(
+                    source = name, name = "تشخيص $tag", url = url,
+                    referer = mainUrl, quality = Qualities.Unknown.value,
+                    type = ExtractorLinkType.VIDEO
+                )
+            )
+        }
+        diag("A-صفحة", data)
+        if (isChallenge) diag("B-حماية-Cloudflare", data)
+        diag("C-دوك-${doc.select("a").size}عنصر", doc.select("iframe").firstOrNull()?.attr("src") ?: data)
+        playerUrls.take(2).forEachIndexed { i, u -> diag("D-مشغل${i + 1}", u) }
         if (playerUrls.isEmpty()) return false
         val emitted = mutableSetOf<String>()
         var found = false
